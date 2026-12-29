@@ -1,4 +1,5 @@
 import { sessionFields } from './library.js';
+import { downloadBar } from './models.js';
 import { Recorder } from './recorder.js';
 import { Strip } from './strip.js';
 import { LABELS, api, button, clock, dialog, flag, guard, h, field, options, toast } from './util.js';
@@ -379,8 +380,10 @@ export async function showSession(app, id, startAt) {
     nowLine = null;
     let top = [];
     if (s.t_status === 'queued') top = [h('p', { class: 'faded' }, 'Waiting for another transcript to finish.')];
-    else if (s.t_status === 'running') {
-      top = [h('p', {}, s.segments.length ? `Transcribing, ${Math.round(s.t_progress * 100)}% done` : 'Starting Whisper. The first time, it has to download the model.'),
+    else if (s.t_status === 'running' && s.download) {
+      top = [h('p', {}, 'The transcript starts once the Whisper model is here.'), downloadBar(s.download)];
+    } else if (s.t_status === 'running') {
+      top = [h('p', {}, s.segments.length ? `Transcribing, ${Math.round(s.t_progress * 100)}% done` : 'Starting Whisper\u2026'),
         h('div', { class: 'bar' }, h('i', { style: { width: `${s.t_progress * 100}%` } }))];
     } else if (s.t_status === 'error') top = [h('p', { class: 'problem' }, `Transcribing failed: ${s.t_error}`)];
     else if (s.t_status === 'done' && !s.segments.length) top = [h('p', { class: 'faded' }, 'Whisper didn\u2019t hear any speech in this recording.')];
@@ -418,7 +421,7 @@ export async function showSession(app, id, startAt) {
     s = { ...fresh, notes: old.notes, marks: old.marks, slides: old.slides };
     renderDeck();
     if (old.status !== s.status) renderNotes(); // timestamps become clickable
-    if (old.t_status !== s.t_status || old.t_progress !== s.t_progress || old.status !== s.status) {
+    if (old.t_status !== s.t_status || old.t_progress !== s.t_progress || old.download?.done !== s.download?.done || old.status !== s.status) {
       const scroll = linesEl.scrollTop;
       renderLines();
       linesEl.scrollTop = scroll;

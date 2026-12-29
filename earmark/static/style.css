@@ -172,6 +172,25 @@ dialog { width: min(32rem, calc(100vw - 2rem)); padding: 1.5rem; border: 0; bord
 dialog::backdrop { background: rgb(10 16 35 / .55); }
 dialog form { display: grid; gap: 1rem; margin-top: 1rem; }
 dialog .row { justify-content: flex-end; }
+.getready {
+  display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: center; margin-bottom: 2rem; padding: 1.1rem 1.25rem;
+  background: var(--important); color: #17213f;
+}
+.getready > div { flex: 1 1 24rem; }
+.getready .faded, .getready .problem { color: inherit; }
+.getready .bar { margin: .4rem 0; background: rgb(23 33 63 / .2); }
+.getready .bar i { background: #17213f; }
+.getready .button { border-color: #17213f; color: #17213f; }
+.getready .button.main, .getready .button.main:hover:not(:disabled) { background: #17213f; color: #fff; }
+dialog.wide { width: min(44rem, calc(100vw - 2rem)); }
+.models { margin: 1rem 0; background: var(--paper); }
+.models li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; align-items: center; padding: .7rem 1rem; border-left: 5px solid transparent; }
+.models li + li { border-top: 1px solid var(--rule); }
+.models li.chosen { border-left-color: var(--pen); }
+.models .bar { margin: .3rem 0; }
+.best { margin-left: .5rem; padding: .05rem .4rem; background: var(--task); color: #17213f; font-size: .9rem; font-weight: 600; }
+.inuse { font-weight: 600; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
 #toast {
   position: fixed; left: 50%; top: 1rem; translate: -50% 0; z-index: 10; max-width: calc(100vw - 2rem);
   padding: .7rem 1.1rem; background: var(--ink); color: var(--desk); border-radius: 4px;

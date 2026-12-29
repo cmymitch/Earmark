@@ -10,6 +10,7 @@ import sqlite3
 import threading
 
 from . import audio
+from .models import Models
 from .store import Store
 from .whisper import Whisper
 
@@ -17,8 +18,9 @@ log = logging.getLogger(__name__)
 
 
 class Jobs:
-    def __init__(self, store: Store, whisper=None):
+    def __init__(self, store: Store, models: Models, whisper=None):
         self.store = store
+        self.models = models
         self.whisper = whisper or Whisper()
         self._convert: queue.Queue = queue.Queue()
         self._transcribe: queue.Queue = queue.Queue()
@@ -91,13 +93,15 @@ class Jobs:
         if session is None or session["status"] != "ready":
             return
         settings = store.settings()
+        model = settings["model"] or self.models.recommended()
         with store.db() as db:
             db.execute("DELETE FROM segments WHERE session_id = ?", (session_id,))
-        store.update(session_id, t_status="running", t_progress=0, t_model=settings["model"])
+        store.update(session_id, t_status="running", t_progress=0, t_model=model)
         try:
+            folder = self.models.ensure(model)
             for start, end, text in self.whisper.segments(
                 store.audio(session_id),
-                model=settings["model"],
+                model=str(folder),
                 language=settings["language"],
                 device=settings["device"],
                 terms=session["terms"],

@@ -11,9 +11,11 @@ You need Python 3.10 or newer.
 - Windows: double-click `start.bat`
 - macOS or Linux: `sh start.sh`
 
-The first start installs what it needs, which takes a few minutes. Earmark then opens at <http://127.0.0.1:8756>. Use Chrome or Edge for recording computer sound.
+The first start installs what it needs, which takes a few minutes. After that, Earmark opens in its own window.
 
-The first transcript also downloads the Whisper model (about 500 MB for the default, Small). After that, everything works offline.
+Then press **Download** on the yellow card. Earmark picks the Whisper model that suits your computer, and everything works offline from then on. If you record before downloading one, Earmark fetches it for you.
+
+On Windows, the window uses Microsoft's WebView2 Runtime, which Windows 11 already has. Earmark tells you if it's missing. To use a web browser instead, run `start.bat --browser`.
 
 ## What it does
 
@@ -38,12 +40,12 @@ While recording, notes are placed three seconds back, because people start writi
 ## Better transcripts
 
 - Fill in **Key terms** for a session with names and acronyms Whisper might mishear.
-- Choose a larger model in **Settings**. Small suits most laptops. Large v3 Turbo is much better but wants an Nvidia graphics card.
+- Open **Settings** to switch models. Each one is a single click, shows its progress and carries on if your connection drops.
 - For a graphics card, faster-whisper needs CUDA 12 and cuDNN 9. If they are missing, Earmark uses the processor instead.
 
 ## Your data
 
-Recordings, notes and slides stay in the `data` folder, which git ignores. Copy that folder to back up. Set `EARMARK_DATA` to keep it somewhere else.
+Recordings, notes, slides and models stay in the `data` folder, which git ignores. Copy that folder to back up. Set `EARMARK_DATA` to keep it somewhere else.
 
 Earmark has no login, so it only accepts connections from your own computer. Check your university's rules, or ask the lecturer, before recording.
 
@@ -59,8 +61,15 @@ python -m pytest
 | `earmark/app.py` | Web server and API |
 | `earmark/store.py` | SQLite database and file layout |
 | `earmark/jobs.py` | Background conversion and transcription |
+| `earmark/desktop.py` | The window |
+| `earmark/models.py` | Finding and downloading Whisper models |
 | `earmark/whisper.py` | faster-whisper |
 | `earmark/audio.py`, `slides.py`, `export.py` | Audio conversion, PDF pages, Markdown |
 | `earmark/static/` | The interface: plain JavaScript, no build step |
 
 The Atkinson Hyperlegible Next font is included under the SIL Open Font License (`earmark/static/fonts/OFL.txt`).
+
+## Contributors
+
+- [cmymitch](https://github.com/cmymitch)
+- Claude, by Anthropic

@@ -1,7 +1,7 @@
 import io
 
 import numpy as np
-from conftest import tone
+from conftest import FakeModels, tone
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -62,12 +62,12 @@ def test_transcript_failure_keeps_audio(client, new, settle, whisper):
 
 
 def test_unfinished_work_resumes_after_restart(tmp_path, whisper):
-    first = create_app(tmp_path, whisper)  # never started, so its queue never runs
+    first = create_app(tmp_path, whisper, FakeModels(tmp_path))  # never started, so its queue never runs
     c = TestClient(first, base_url="http://127.0.0.1")
     sid = c.post("/api/sessions", json={"title": "x"}).json()["id"]
     c.post(f"/api/sessions/{sid}/import", files={"file": ("a.wav", tone())})
     assert c.get(f"/api/sessions/{sid}").json()["status"] == "processing"
-    with TestClient(create_app(tmp_path, whisper), base_url="http://127.0.0.1") as c2:
+    with TestClient(create_app(tmp_path, whisper, FakeModels(tmp_path)), base_url="http://127.0.0.1") as c2:
         for _ in range(200):
             s = c2.get(f"/api/sessions/{sid}").json()
             if s["t_status"] == "done":
@@ -132,10 +132,13 @@ def test_other_sites_are_refused(client):
 
 
 def test_settings(client):
-    good = {"model": "base", "device": "cpu", "language": "en"}
+    good = {"device": "cpu", "language": "en"}
     assert client.put("/api/settings", json=good).status_code == 204
     assert client.get("/api/settings").json().items() >= good.items()
-    assert client.put("/api/settings", json={**good, "model": "../evil"}).status_code == 422
+    assert client.put("/api/settings", json={**good, "device": "toaster"}).status_code == 422
+    assert client.post("/api/models/evil/use").status_code == 404
+    assert client.post("/api/models/base/use").status_code == 204
+    assert client.get("/api/models").json()["chosen"] == "base"
 
 
 def test_shrink_keeps_the_loudest_moment():

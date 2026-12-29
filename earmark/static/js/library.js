@@ -1,16 +1,5 @@
-import { LABELS, api, button, clock, dialog, field, flag, guard, h, options, toast } from './util.js';
-
-const LANGUAGES = [
-  ['', 'Detect automatically'], ['en', 'English'], ['ar', 'Arabic'], ['zh', 'Chinese'], ['nl', 'Dutch'],
-  ['fr', 'French'], ['de', 'German'], ['hi', 'Hindi'], ['it', 'Italian'], ['ja', 'Japanese'], ['ko', 'Korean'],
-  ['pl', 'Polish'], ['pt', 'Portuguese'], ['ru', 'Russian'], ['es', 'Spanish'], ['tr', 'Turkish'],
-  ['uk', 'Ukrainian'], ['ur', 'Urdu'], ['cy', 'Welsh'],
-];
-const MODEL_NOTES = {
-  tiny: 'Tiny: fastest, rough', base: 'Base: fast, fair', small: 'Small: good for most laptops',
-  medium: 'Medium: slower, better', 'large-v3-turbo': 'Large v3 Turbo: very accurate, best with a graphics card',
-  'large-v3': 'Large v3: most accurate, slowest',
-};
+import { openSettings, setupCard } from './models.js';
+import { LABELS, api, button, clock, dialog, field, flag, guard, h, toast } from './util.js';
 
 export async function showLibrary(app) {
   document.title = 'Earmark';
@@ -18,6 +7,7 @@ export async function showLibrary(app) {
   const courses = [...new Set(sessions.map((s) => s.course).filter(Boolean))];
 
   const main = h('div');
+  const ready = setupCard();
   const search = h('input', { type: 'search', placeholder: 'Search notes and transcripts', 'aria-label': 'Search notes and transcripts' });
   let timer;
   let asked = 0;
@@ -37,8 +27,9 @@ export async function showLibrary(app) {
     h('header', {},
       h('h1', {}, h('img', { src: 'icon.svg', alt: '' }), 'Earmark'),
       h('div', { class: 'search' }, search),
-      button('Settings', guard(openSettings)),
+      button('Settings', guard(() => openSettings(ready.check))),
       button('New session', () => newSession(courses), 'button main')),
+    ready.el,
     h('div', { class: 'shelves' }, main, todo(tasks))));
 
   // Keep progress figures current while something is being worked on.
@@ -49,7 +40,7 @@ export async function showLibrary(app) {
       if (!search.value.trim()) main.replaceChildren(shelves(sessions, courses));
     } catch { /* try again next time */ }
   }, 3000);
-  return { leave: () => { clearInterval(refresh); clearTimeout(timer); } };
+  return { leave: () => { ready.stop(); clearInterval(refresh); clearTimeout(timer); } };
 }
 
 const working = (s) => s.status === 'processing' || ['queued', 'running'].includes(s.t_status);
@@ -136,20 +127,5 @@ function newSession(courses) {
   dialog('New session', 'Create session', sessionFields(courses), async (values) => {
     const made = await api('POST', '/sessions', values);
     location.hash = `#/s/${made.id}`;
-  });
-}
-
-async function openSettings() {
-  const now = await api('GET', '/settings');
-  dialog('Transcription settings', 'Save settings', [
-    field('Whisper model', options(h('select', { name: 'model' }), now.models.map((m) => [m, MODEL_NOTES[m] || m]), now.model),
-      'Each model is downloaded once, the first time it is used.'),
-    field('Language spoken', options(h('select', { name: 'language' }), LANGUAGES, now.language)),
-    field('Run on', options(h('select', { name: 'device' }), [
-      ['auto', 'Graphics card if possible'], ['cpu', 'Processor'], ['cuda', 'Nvidia graphics card only'],
-    ], now.device)),
-  ], async (values) => {
-    await api('PUT', '/settings', values);
-    toast('Settings saved. They apply to the next transcript.');
   });
 }

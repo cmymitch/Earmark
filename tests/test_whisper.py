@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import faster_whisper
 import pytest
 
+from earmark import whisper
 from earmark.whisper import Whisper
 
 REAL = inspect.signature(faster_whisper.WhisperModel.transcribe)
@@ -39,7 +40,7 @@ def run(w, device="auto"):
 
 def test_model_is_loaded_once_and_blank_text_skipped(monkeypatch):
     loads = fake_model(monkeypatch)
-    monkeypatch.setattr(Whisper, "_has_gpu", staticmethod(lambda: False))
+    monkeypatch.setattr(whisper, "gpu_ready", lambda: False)
     w = Whisper()
     assert run(w) == [(0.0, 1.0, "Hello")] == run(w)
     assert loads == [("tiny", "cpu")]
@@ -47,7 +48,7 @@ def test_model_is_loaded_once_and_blank_text_skipped(monkeypatch):
 
 def test_broken_gpu_falls_back_only_in_auto(monkeypatch):
     loads = fake_model(monkeypatch, broken=("cuda",))
-    monkeypatch.setattr(Whisper, "_has_gpu", staticmethod(lambda: True))
+    monkeypatch.setattr(whisper, "gpu_ready", lambda: True)
     assert run(Whisper()) == [(0.0, 1.0, "Hello")]
     assert [d for _, d in loads] == ["cuda", "cpu"]
     with pytest.raises(RuntimeError, match="cublas"):

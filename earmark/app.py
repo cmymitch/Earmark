@@ -20,8 +20,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import export, slides
 from .jobs import Jobs
+from .models import CATALOG, Models
 from .store import Store
-from .whisper import DEVICES, MODELS
+from .whisper import DEVICES, gpu_ready
 
 STATIC = Path(__file__).parent / "static"
 MAX_CHUNK = 32 * 1024 * 1024
@@ -69,15 +70,19 @@ class MarkIn(BaseModel):
 
 
 class SettingsIn(BaseModel):
-    model: Literal[MODELS]
     device: Literal[DEVICES]
     language: str = Field("", pattern=r"^([a-z]{2,3})?$")
 
 
-def create_app(data: Path | None = None, whisper=None) -> FastAPI:
-    root = Path(data or os.environ.get("EARMARK_DATA") or Path(__file__).parent.parent / "data")
+def data_folder() -> Path:
+    return Path(os.environ.get("EARMARK_DATA") or Path(__file__).parent.parent / "data")
+
+
+def create_app(data: Path | None = None, whisper=None, models: Models | None = None) -> FastAPI:
+    root = Path(data or data_folder())
     store = Store(root)
-    jobs = Jobs(store, whisper)
+    models = models or Models(root)
+    jobs = Jobs(store, models, whisper)
     chunk_lock = threading.Lock()
 
     @asynccontextmanager
@@ -87,6 +92,8 @@ def create_app(data: Path | None = None, whisper=None) -> FastAPI:
         jobs.stop()
 
     app = FastAPI(title="Earmark", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.live = set()  # sessions being recorded right now, checked before the window closes
+    app.state.show_window = None
 
     # Earmark has no login, so other websites open in the same browser must not be
     # able to drive it: the host check stops DNS rebinding, the origin check stops
@@ -160,6 +167,7 @@ def create_app(data: Path | None = None, whisper=None) -> FastAPI:
                 "notes": rows("SELECT * FROM notes WHERE session_id = ? ORDER BY t, id"),
                 "segments": rows("SELECT id, start, end, text FROM segments WHERE session_id = ? ORDER BY start, id"),
                 "slides": rows("SELECT idx, file FROM slides WHERE session_id = ? ORDER BY idx"),
+                "download": models.progress(session["t_model"]) if session["t_status"] == "running" else None,
                 "marks": rows("SELECT t, idx FROM slide_marks WHERE session_id = ? ORDER BY t"),
             }
 
@@ -173,6 +181,7 @@ def create_app(data: Path | None = None, whisper=None) -> FastAPI:
         with store.db() as db:
             db.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
         store.remove_folder(session_id)
+        app.state.live.discard(session_id)
 
     # Audio
 
@@ -192,6 +201,7 @@ def create_app(data: Path | None = None, whisper=None) -> FastAPI:
     @app.post("/api/sessions/{session_id}/record", status_code=204)
     def start_recording(session_id: int):
         begin(session_id, "recording")
+        app.state.live.add(session_id)
 
     @app.put("/api/sessions/{session_id}/chunks/{number}", status_code=204)
     async def add_chunk(session_id: int, number: int, request: Request):
@@ -224,6 +234,7 @@ def create_app(data: Path | None = None, whisper=None) -> FastAPI:
             if need(session_id)["status"] != "recording":
                 raise HTTPException(409, "This session isn't recording.")
             jobs.queue_convert(session_id)
+        app.state.live.discard(session_id)
 
     @app.post("/api/sessions/{session_id}/import", status_code=204)
     def import_audio(session_id: int, file: UploadFile):
@@ -368,11 +379,45 @@ def create_app(data: Path | None = None, whisper=None) -> FastAPI:
 
     @app.get("/api/settings")
     def get_settings():
-        return {**store.settings(), "models": MODELS}
+        return store.settings()
 
     @app.put("/api/settings", status_code=204)
     def put_settings(body: SettingsIn):
         store.save_settings(body.model_dump())
+
+    # Models
+
+    def known(name: str) -> str:
+        if name not in CATALOG:
+            raise HTTPException(404, "There is no such model.")
+        return name
+
+    @app.get("/api/models")
+    def list_models():
+        best = models.recommended()
+        return {"chosen": store.settings()["model"] or best, "recommended": best, "gpu": gpu_ready(), "models": models.list()}
+
+    @app.post("/api/models/{name}/use", status_code=204)
+    def use_model(name: str):
+        """Choose a model, downloading it if it isn't here yet."""
+        store.save_settings({"model": known(name)})
+        if models.path(name) is None:
+            models.download(name)
+
+    @app.post("/api/models/{name}/cancel", status_code=204)
+    def cancel_model(name: str):
+        models.cancel(known(name))
+
+    @app.delete("/api/models/{name}", status_code=204)
+    def remove_model(name: str):
+        models.remove(known(name))
+
+    @app.post("/api/window")
+    def show_window():
+        """Called when Earmark is started a second time."""
+        if app.state.show_window:
+            app.state.show_window()
+        return {"app": "earmark"}
 
     app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")
     return app

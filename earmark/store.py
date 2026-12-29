@@ -7,7 +7,7 @@ from pathlib import Path
 
 LABELS = ("note", "heading", "important", "review", "task")
 
-DEFAULT_SETTINGS = {"model": "small", "language": "", "device": "auto"}
+DEFAULT_SETTINGS = {"model": "", "language": "", "device": "auto"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (

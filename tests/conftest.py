@@ -9,6 +9,28 @@ from fastapi.testclient import TestClient
 from earmark.app import create_app
 
 
+class FakeModels:
+    """Pretends every model is already installed."""
+
+    def __init__(self, root):
+        self.root = root
+
+    def recommended(self):
+        return "small"
+
+    def ensure(self, name):
+        return self.root / name
+
+    def path(self, name):
+        return self.root / name
+
+    def progress(self, name):
+        return None
+
+    def list(self):
+        return []
+
+
 class FakeWhisper:
     """Stands in for the model, so tests need no download."""
 
@@ -32,7 +54,7 @@ def whisper():
 
 @pytest.fixture
 def client(tmp_path, whisper):
-    with TestClient(create_app(tmp_path, whisper), base_url="http://127.0.0.1:8756") as c:
+    with TestClient(create_app(tmp_path, whisper, FakeModels(tmp_path)), base_url="http://127.0.0.1:8756") as c:
         yield c
 
 
