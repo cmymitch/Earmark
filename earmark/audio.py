@@ -64,6 +64,18 @@ def convert(source: Path, target: Path, peaks_path: Path) -> float:
     return samples / RATE
 
 
+def load_speech(source: Path) -> np.ndarray:
+    """Read a whole recording as Whisper wants it: 16 kHz mono samples.
+
+    faster-whisper can open files itself, but its reader breaks with newer PyAV
+    versions, so Earmark hands it the samples instead.
+    """
+    with av.open(str(source)) as reader:
+        resampler = av.AudioResampler(format="flt", layout="mono", rate=16_000)
+        parts = [frame.to_ndarray().reshape(-1) for frame in _frames(reader, resampler)]
+    return np.concatenate(parts) if parts else np.zeros(0, dtype=np.float32)
+
+
 def av_fraction(rate: int):
     from fractions import Fraction
 

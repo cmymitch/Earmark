@@ -5,6 +5,8 @@ import functools
 import logging
 import sys
 
+from .audio import load_speech
+
 log = logging.getLogger(__name__)
 
 DEVICES = ("auto", "cpu", "cuda")
@@ -51,11 +53,12 @@ class Whisper:
             attempts = ["cuda", "cpu"] if gpu_ready() else ["cpu"]
         else:
             attempts = [device]
+        samples = load_speech(path)
         for attempt in attempts:
             started = False
             try:
                 found, _info = self._load(model, attempt).transcribe(
-                    str(path),
+                    samples,
                     language=language or None,
                     beam_size=5,
                     vad_filter=True,

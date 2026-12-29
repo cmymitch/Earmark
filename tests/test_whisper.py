@@ -2,16 +2,50 @@ import inspect
 from types import SimpleNamespace
 
 import faster_whisper
+import numpy as np
 import pytest
+from conftest import tone
+from tiny_model import build
 
-from earmark import whisper
+from earmark import audio, whisper
 from earmark.whisper import Whisper
+
+
+def test_real_faster_whisper_end_to_end(tmp_path, monkeypatch):
+    """No stand-ins: catches faster-whisper and its libraries falling out of step."""
+    source, sound = tmp_path / "in.wav", tmp_path / "audio.webm"
+    source.write_bytes(tone(4))
+    audio.convert(source, sound, tmp_path / "peaks.json")
+
+    # A plain tone isn't speech, so run the real speech detector but keep the sound anyway.
+    detect = faster_whisper.transcribe.get_speech_timestamps
+    checked = []
+
+    def keep_everything(samples, *args, **kwargs):
+        checked.append(detect(samples, *args, **kwargs))
+        return [{"start": 0, "end": len(samples)}]
+
+    monkeypatch.setattr(faster_whisper.transcribe, "get_speech_timestamps", keep_everything)
+    folder = str(build(tmp_path / "model"))
+    for language in ("en", ""):
+        found = list(Whisper().segments(sound, model=folder, language=language, device="cpu", terms="OSPF, VyOS"))
+        assert found and all(0 <= start <= end and text for start, end, text in found)
+    assert len(checked) == 2
+
+
+def test_load_speech_is_16khz_mono(tmp_path):
+    (tmp_path / "a.wav").write_bytes(tone(2, rate=44100))
+    samples = audio.load_speech(tmp_path / "a.wav")
+    assert samples.dtype == np.float32 and samples.ndim == 1
+    assert abs(len(samples) - 32000) < 50 and 0.2 < samples.max() < 0.5
+
 
 REAL = inspect.signature(faster_whisper.WhisperModel.transcribe)
 INIT = inspect.signature(faster_whisper.WhisperModel.__init__)
 
 
 def fake_model(monkeypatch, broken=()):
+    monkeypatch.setattr(whisper, "load_speech", lambda path: np.zeros(16000, np.float32))
     loads = []
 
     class Model:
